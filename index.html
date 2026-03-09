@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎮 Game Vault</title>
+<style>
+body{font-family:'Tajawal',sans-serif; background:#050810; color:#e2e8f0; margin:0; padding:20px;}
+h2{text-align:center;}
+.upload-zone{border:2px dashed #64748b; border-radius:16px; padding:20px; text-align:center; margin-bottom:20px; cursor:pointer;}
+.upload-zone:hover{border-color:#00f5ff;}
+.btn-upload{margin-top:12px; background:#00f5ff; color:#000; border:none; padding:10px 25px; border-radius:12px; font-weight:bold;}
+.games-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:14px;}
+.game-card{background:#0c1220; border:1px solid #64748b; border-radius:12px; overflow:hidden;}
+.card-thumb{background:#111827; font-size:36px; text-align:center; padding:20px;}
+.card-body{padding:10px;}
+.card-actions{display:flex; gap:6px; margin-top:6px;}
+.btn-play{flex:1; background:#00f5ff; border:none; padding:8px; border-radius:8px; font-weight:bold;}
+.btn-delete{flex:1; background:rgba(255,0,0,0.2); border:none; padding:8px; border-radius:8px; color:red;}
+.btn-export{flex:1; background:rgba(0,255,128,0.2); border:none; padding:8px; border-radius:8px; color:#00ff80;}
+.modal-overlay{display:none; position:fixed; inset:0; background:rgba(0,0,0,0.95); justify-content:center; align-items:center; flex-direction:column; z-index:500;}
+.modal-overlay.open{display:flex;}
+.modal-frame{width:100%; height:100%; border:none; background:#000;}
+.close-btn{position:absolute; top:20px; right:20px; background:rgba(255,0,0,0.8); color:#fff; border:none; padding:10px 16px; border-radius:12px; font-weight:bold; cursor:pointer; z-index:10;}
+</style>
+</head>
+<body>
+
+<!-- شاشة البداية مع زر تصدير التطبيق -->
+<div id="firstLaunch" style="text-align:center; margin:50px;">
+  <h2>🎮 Game Vault</h2>
+  <p>يمكنك تصدير التطبيق مع الألعاب مباشرة لجهازك.</p>
+  <button id="exportAllBtn" class="btn-upload">⬇ تصدير التطبيق بالكامل</button>
+  <hr style="margin:30px 0;">
+</div>
+
+<!-- التطبيق الرئيسي بعد التصدير -->
+<div id="mainApp" style="display:none;">
+  <div class="upload-zone" id="uploadZone">
+    اسحب ملف اللعبة HTML أو اضغط للاختيار
+    <br><br>
+    <button class="btn-upload" onclick="fileInput.click()">اختر ملف اللعبة</button>
+    <input type="file" id="fileInput" accept=".html,.htm" style="display:none">
+  </div>
+
+  <div class="games-grid" id="gamesGrid">
+    <div class="empty-state" id="emptyState">
+      <span style="font-size:48px;">🎮</span>
+      <p>لا توجد ألعاب بعد</p>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="gameModal">
+    <button class="close-btn" onclick="closeGame()">✖ خروج</button>
+    <iframe class="modal-frame" id="gameFrame"></iframe>
+  </div>
+</div>
+
+<script>
+const firstLaunch=document.getElementById('firstLaunch');
+const mainApp=document.getElementById('mainApp');
+const exportAllBtn=document.getElementById('exportAllBtn');
+
+const fileInput=document.getElementById('fileInput');
+const gamesGrid=document.getElementById('gamesGrid');
+const emptyState=document.getElementById('emptyState');
+const gameModal=document.getElementById('gameModal');
+const gameFrame=document.getElementById('gameFrame');
+
+let games=JSON.parse(localStorage.getItem('games') || '[]');
+function saveGames(){ localStorage.setItem('games', JSON.stringify(games)); }
+
+function renderGames(){
+  gamesGrid.innerHTML='';
+  if(games.length===0){ gamesGrid.appendChild(emptyState); return; }
+  games.forEach((g,i)=>{
+    const card=document.createElement('div'); card.className='game-card';
+    card.innerHTML=`
+      <div class="card-thumb">🎮</div>
+      <div class="card-body">
+        <div class="card-name">${g.name}</div>
+        <div class="card-actions">
+          <button class="btn-play" onclick="playGame(${i})">تشغيل</button>
+          <button class="btn-delete" onclick="deleteGame(${i})">حذف</button>
+          <button class="btn-export" onclick="exportGame(${i})">⬇ تصدير</button>
+        </div>
+      </div>`;
+    gamesGrid.appendChild(card);
+  });
+}
+
+// تشغيل اللعبة في Modal
+function playGame(index){
+  gameFrame.srcdoc=games[index].content;
+  gameModal.classList.add('open');
+}
+function closeGame(){
+  gameModal.classList.remove('open');
+  gameFrame.srcdoc='';
+}
+
+// حذف لعبة
+function deleteGame(index){
+  games.splice(index,1);
+  saveGames();
+  renderGames();
+}
+
+// تصدير لعبة منفردة
+function exportGame(index){
+  const game=games[index];
+  const blob=new Blob([game.content], {type:"text/html"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download=game.name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url); alert(`تم تصدير اللعبة: ${game.name}`);
+}
+
+// تصدير التطبيق بالكامل عند أول فتح
+exportAllBtn.addEventListener('click', ()=>{
+    let content=`<!DOCTYPE html><html lang="ar"><head><meta charset="UTF-8"><title>Game Vault Exported</title></head><body><h2>🎮 نسختك من Game Vault</h2>${games.map(g=>`<h3>${g.name}</h3>${g.content}`).join('<hr>')}</body></html>`;
+    const blob=new Blob([content], {type:"text/html"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download="GameVault_Export.html";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    alert("تم تصدير التطبيق بالكامل!");
+    firstLaunch.style.display='none';
+    mainApp.style.display='block';
+});
+
+// رفع لعبة جديدة
+fileInput.addEventListener('change',()=>{
+  const file=fileInput.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    games.push({name:file.name, content:e.target.result});
+    saveGames(); renderGames();
+  };
+  reader.readAsText(file);
+});
+
+renderGames();
+</script>
+</body>
+</html>
